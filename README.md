@@ -8,7 +8,7 @@ MBR/GPT · forensic hashing · hex · entropy · strings · signature carving ·
   <img src="https://img.shields.io/badge/Category-OForensics-0a0a0a?style=flat-square&labelColor=b30000"/>
   <img src="https://img.shields.io/badge/License-GPL--3.0-0a0a0a?style=flat-square&labelColor=b30000"/>
   <img src="https://img.shields.io/badge/Python-3.8%2B-0a0a0a?style=flat-square&labelColor=b30000"/>
-  <img src="https://img.shields.io/badge/Deps-stdlib%20only-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Deps-stdlib%20(optional%20tqdm)-0a0a0a?style=flat-square&labelColor=b30000"/>
   <img src="https://img.shields.io/badge/OwlSec-Toolkit-0a0a0a?style=flat-square&labelColor=b30000"/>
   <img src="https://img.shields.io/badge/Version-1.1-0a0a0a?style=flat-square&labelColor=b30000"/>
 </p>
@@ -69,7 +69,7 @@ can attach to a case. That's ODisk.
 
 - **Linux**
 - Prebuilt binary: no Python needed
-- From source: Python 3.8+ (standard library only)
+- From source: Python 3.8+ (standard library only; optional [tqdm](https://pypi.org/project/tqdm/) for progress bars)
 
 ---
 
@@ -147,7 +147,7 @@ odisk/strings_extract.py
 ## 🔍 Transparency
 
 ODisk is fully open source: the complete code is in this repository, so you can read
-exactly what it does. **No telemetry, no analytics, no licence check-in.** It uses only the Python standard library.
+exactly what it does. **No telemetry, no analytics, no licence check-in.** The core uses only the Python standard library; tqdm is optional. The prebuilt binary bundles tqdm.
 Verify it yourself — read the source.
 
 Release signing, GPL compliance and vulnerability reporting:
