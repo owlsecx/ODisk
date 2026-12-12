@@ -254,7 +254,7 @@ def filesystem_card(path: str, offset: int = 0, save: bool = True) -> bool:
             print_kv(f"  {key}", str(val))
 
     card = {
-        "tool": "ODisk v1.1",
+        "tool": "ODisk v1.0",
         "path": path,
         "size": size,
         "writable": writable,

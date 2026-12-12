@@ -9,7 +9,7 @@ from .runtime import CONFIG, audit
 
 
 def banner():
-    ver = CONFIG.get("version", "1.1")
+    ver = CONFIG.get("version", "1.0")
     print(clr(r"""
   ██████╗ ██████╗ ██╗███████╗██╗  ██╗
  ██╔═══██╗██╔══██╗██║██╔════╝██║ ██╔╝

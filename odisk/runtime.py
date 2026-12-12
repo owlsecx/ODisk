@@ -101,7 +101,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "max_scan_mb"    : 256,
     "show_banner"    : True,
     "auto_log"       : True,
-    "version"        : "1.1",
+    "version"        : "1.0",
 }
 
 

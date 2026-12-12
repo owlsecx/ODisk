@@ -72,8 +72,8 @@ def _parse_offset(text: str) -> Optional[int]:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="ODisk — Forensic Disk Toolkit v1.1")
-    parser.add_argument("--version", action="store_true", help="Print ODisk v1.1 and exit")
+    parser = argparse.ArgumentParser(description="ODisk — Forensic Disk Toolkit v1.0")
+    parser.add_argument("--version", action="store_true", help="Print ODisk v1.0 and exit")
     parser.add_argument("--accept", action="store_true", help="Confirm the forensic warning")
     parser.add_argument("--no-root-check", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--fsid", metavar="PATH", help="Filesystem identity card, without mounting")
@@ -81,7 +81,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     if args.version:
-        print("ODisk v1.1")
+        print("ODisk v1.0")
         return 0
 
     if args.fsid is not None:

@@ -21,7 +21,7 @@ def generate_report(device_path: str):
     print_section(f"Forensic Metadata Report — {os.path.basename(device_path)}")
     ts   = datetime.now()
     data = {
-        "odisk_version"   : CONFIG.get("version", "1.1"),
+        "odisk_version"   : CONFIG.get("version", "1.0"),
         "report_generated": ts.isoformat(),
         "operator"        : os.environ.get("USER", "unknown"),
         "hostname"        : os.uname().nodename,
