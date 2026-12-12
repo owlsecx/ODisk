@@ -1,57 +1,171 @@
-# 🦉 ODisk
+<h1 align="center">🦉 ODisk</h1>
+
+<p align="center"><b>Advanced Low-Level Disk Forensic Suite</b><br/>
+MBR/GPT · forensic hashing · hex · entropy · strings · signature carving · cloning · filesystem identity</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Platform-Linux-0a0c10?style=flat-square"/>
-  <img src="https://img.shields.io/badge/Category-OForensics-blue?style=flat-square"/>
-  <img src="https://img.shields.io/badge/License-Source_by_2027-red?style=flat-square"/>
-  <img src="https://img.shields.io/badge/Part%20of-OwlSec%20Toolkit-7b5ea7?style=flat-square"/>
-  <img src="https://img.shields.io/badge/Version-1.1-cyan?style=flat-square"/>
+  <img src="https://img.shields.io/badge/Platform-Linux-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Category-OForensics-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/License-GPL--3.0-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Python-3.8%2B-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Deps-stdlib%20only-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/OwlSec-Toolkit-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Version-1.1-0a0a0a?style=flat-square&labelColor=b30000"/>
 </p>
 
-> **ODisk** — Advanced Low-Level Disk Forensic Suite
+<p align="center">
+  <a href="https://github.com/owlsecx/ODisk/releases/tag/v1.0"><b>⬇️ Download v1.0</b></a> ·
+  <a href="https://owlsec.org"><b>owlsec.org</b></a>
+</p>
 
 ---
 
-> ⚠️ **AUTHORISED USE ONLY** — Use only on systems you own or have explicit written permission to test. Unauthorised use is illegal.
+> ⚠️ **AUTHORISED USE ONLY** — ODisk performs direct low-level disk access. It opens evidence read-only and never overwrites images, but a hardware write-blocker or a verified image is still the right way to work. Raw `/dev` devices require root; ordinary image files do not. Unauthorised use is illegal.
 
 ---
 
 ## 📌 Overview
 
-ODisk is a read-only disk forensic suite for imaging-oriented investigation of drives and disk images. It focuses on partitions, hashing, and filesystem inspection without modifying evidence. Use it to triage media safely during incident response and lab analysis.
+> 🔓 **ODisk is fully open source.** The complete source code is published in this
+> repository under the GNU GPL-3.0. Nothing is hidden: read it, build it, audit it.
+
+ODisk inspects disks and forensic images (`.dd` / `.img`) at the byte level
+without mounting them. It enumerates physical drives, decodes MBR and GPT
+partition tables (types, GUIDs, CRCs), computes multi-algorithm forensic hashes,
+shows a colourised hex/ASCII view, measures per-block entropy, carves strings
+and file signatures, clones a disk to a `.dd` image with a SHA-256 sidecar,
+compares two devices sector-by-sector, builds a filesystem identity card from
+on-disk superblocks, and writes structured JSON/TXT reports — all with an audit
+log and private (0600) output files.
+
+---
+
+## 💭 Why I built this
+
+First response to a disk should never touch it. I wanted one read-only toolkit
+that answers the opening questions — what partitions, what filesystems, what
+hashes, is anything encrypted, what files once lived here — straight off the
+device or an image, no mounting, no writes, with an audit trail and reports I
+can attach to a case. That's ODisk.
 
 ---
 
 ## ✨ Features
 
-- Read-only handling of disk images and forensic media
-- Partition table and layout inspection
-- Hashing support for evidence integrity
-- Filesystem-oriented triage views for investigators
-- Safe-by-design workflow that avoids writes to evidence
-- Suited to IR labs and offline disk review
+- **Disk enumeration** via `lsblk` with partitions, interface, model, RO state
+- **MBR / GPT deep analysis** — partition types, GUIDs, header & array CRC32 checks
+- **Forensic hashing** — MD5 / SHA1 / SHA256 / SHA512 / BLAKE2 with progress + report, and cross-device comparison
+- **Hex sector viewer** (colourised) and **custom offset/size reads** (`.dd` / `.img`)
+- **Disk cloning** to a `.dd` image with a SHA-256 sidecar (never overwrites)
+- **Entropy analysis** per block with a heatmap (spots crypto/compression)
+- **String extraction** (ASCII + UTF-16) and **file-signature carving** (30+ magics)
+- **Sector-by-sector comparison** of two devices/images
+- **Filesystem identity card** from superblocks (ext2/3/4, NTFS, exFAT, FAT, btrfs, XFS, APFS, LUKS, swap) — no mount
+- **Reports** (JSON + TXT), an **audit log**, YAML config, and private 0600 output files
 
 ---
 
 ## ⚙️ Requirements
 
 - **Linux**
-- **No Python installation needed** — runs as a standalone executable
+- Prebuilt binary: no Python needed
+- From source: Python 3.8+ (standard library only)
+
+---
+
+## 📥 Install / Download
+
+**Prebuilt Linux x86-64 binary** — download `ODisk` from the
+[v1.0 release](https://github.com/owlsecx/ODisk/releases/tag/v1.0):
+
+```bash
+chmod +x ODisk
+./ODisk --help
+```
+
+**From source:**
+
+```bash
+git clone https://github.com/owlsecx/ODisk.git
+cd ODisk
+python3 -m odisk --help        # run in place
+pip install .                  # or install the `ODisk` command
+```
 
 ---
 
 ## 🚀 Usage
 
 ```bash
-./ODisk
-./ODisk --help
+ODisk                                   # interactive forensic menu
+ODisk --version                         # print version and exit
+ODisk --fsid disk.dd                    # filesystem identity card (prompts to accept)
+ODisk --fsid disk.dd --offset 0x100000  # identity at a byte offset
+ODisk --fsid disk.dd --accept           # skip the interactive warning (non-interactive)
 ```
+
+`--help` lists every option.
+
+---
+
+## 🗂️ Project layout
+
+A Python package (`odisk/`):
+
+```
+LICENSE
+README.md
+pyproject.toml
+.gitignore
+ODisk.desktop
+odisk/
+odisk/__init__.py
+odisk/__main__.py
+odisk/audit_log.py
+odisk/banner.py
+odisk/cli_menu.py
+odisk/cloning.py
+odisk/colour_design_system.py
+odisk/device_select.py
+odisk/disk_enum.py
+odisk/entropy.py
+odisk/entry_point.py
+odisk/filesystem_id.py
+odisk/hashing.py
+odisk/hex_viewer.py
+odisk/optional_deps.py
+odisk/partition_analysis.py
+odisk/report_gen.py
+odisk/runtime.py
+odisk/sector_compare.py
+odisk/signature_scan.py
+odisk/strings_extract.py
+```
+
+---
+
+## 🔍 Transparency
+
+ODisk is fully open source: the complete code is in this repository, so you can read
+exactly what it does. **No telemetry, no analytics, no licence check-in.** It uses only the Python standard library.
+Verify it yourself — read the source.
+
+Release signing, GPL compliance and vulnerability reporting:
+[**TRUST.md**](https://github.com/owlsecx/owl-os/blob/main/TRUST.md)
+
+---
+
+## 🤝 Feedback
+
+Found a bug or have an idea? Open an
+[issue](https://github.com/owlsecx/ODisk/issues). Pull requests are welcome.
 
 ---
 
 ## 📦 Part of OwlSec Toolkit
 
-This tool is part of the **OwlSec** suite — a collection of 275+ security and privacy tools.
+ODisk is part of the **OwlSec Toolkit**: 275+ original security and privacy tools,
+shipped in [Owl OS](https://github.com/owlsecx/owl-os).
 
 🔗 [owlsec.org](https://owlsec.org)
 
@@ -59,31 +173,6 @@ This tool is part of the **OwlSec** suite — a collection of 275+ security and 
 
 ## ©️ License
 
-© 2026 Owlsec LLC. All rights reserved — source will be published by 1 January 2027.
+© 2026 Khaled.s.Haddad / Owlsec LLC
 
-*Tools are distributed as pre-built executables until their source is published, by 1 January 2027 at the latest.*
-
----
-
-## 🔍 Verification & Transparency
-
-This tool is a pre-built executable until its source is published. These files let you see exactly what is inside it,
-without the source:
-
-- [`SBOM.cdx.json`](SBOM.cdx.json) — CycloneDX inventory: SHA-256 of this
-  binary, bundled CPython version, and every bundled library with its exact
-  version and license. Feed it to Grype, Trivy or Dependency-Track to audit
-  our dependencies for CVEs yourself.
-- [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) — the full license text
-  of every third-party component, extracted from this binary.
-
-**No telemetry, no analytics, no licence check-in.** This tool does not phone
-home. Verify that claim yourself:
-
-```bash
-sudo strace -f -e trace=network ./ODisk --help   # watch every network call
-firejail --net=none ./ODisk --help               # deny the network entirely
-```
-
-Release signing, GPL compliance and vulnerability reporting:
-[**TRUST.md**](https://github.com/owlsecx/owl-os/blob/main/TRUST.md)
+Released under the [GNU General Public License v3.0](LICENSE).

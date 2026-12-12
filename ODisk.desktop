@@ -1,0 +1,13 @@
+#!/usr/bin/env xdg-open
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=ODisk
+GenericName=Disk Forensic Suite
+Comment=Read-only disk images — partitions, hashes, and filesystem identity
+Exec=ODisk
+Icon=/usr/share/icons/Owl.png
+Terminal=true
+Categories=OForensics;
+Keywords=odisk;forensic;disk;mbr;gpt;image;owlsec;
+StartupNotify=true
