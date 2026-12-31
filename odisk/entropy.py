@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import math
 import os
+from collections import Counter
+from typing import List
 
 from .colour_design_system import C, clr, hr, print_err, print_info, print_kv, print_section, print_warn
-from .optional_deps import tqdm
-from .runtime import CONFIG, audit, open_evidence
+from .progress import Progress
+from .runtime import CONFIG, audit, ensure_runtime, open_evidence, scan_limit
 
 # ═══════════════════════════════════════════════════════════════
 # MODULE 6 — Entropy Analysis
@@ -13,19 +15,8 @@ from .runtime import CONFIG, audit, open_evidence
 
 
 def _block_entropy(data: bytes) -> float:
-    if not data:
-        return 0.0
-    freq = [0] * 256
-    for b in data:
-        freq[b] += 1
     n = len(data)
-    ent = 0.0
-    for f in freq:
-        if f:
-            p = f / n
-            ent -= p * math.log2(p)
-    return ent
-
+    return -sum(c / n * math.log2(c / n) for c in Counter(data).values()) + 0.0 if n else 0.0
 
 def _entropy_label(e: float) -> str:
     if e < 1.0:
@@ -41,29 +32,26 @@ def _entropy_label(e: float) -> str:
 
 def entropy_analysis(device_path: str):
     print_section(f"Entropy Analysis — {os.path.basename(device_path)}")
-    block_sz = CONFIG.get("entropy_block", 512)
-    max_mb   = CONFIG.get("max_scan_mb", 64)
-    max_bytes = max_mb * 1024 * 1024
-    print_info(f"Block size: {block_sz} B | Max scan: {max_mb} MB")
-
+    ensure_runtime()
+    block_sz = CONFIG["entropy_block"]
     try:
-        results = []
-        offset  = 0
-        with open_evidence(device_path) as f:
-            with tqdm(total=max_bytes, unit="B", unit_scale=True,
-                      desc=clr("  Scanning", C.CYAN), bar_format="{l_bar}{bar:40}{r_bar}") as pbar:
-                while offset < max_bytes:
-                    chunk = f.read(block_sz)
-                    if not chunk:
-                        break
-                    e = _block_entropy(chunk)
-                    results.append((offset, e))
-                    offset += len(chunk)
-                    pbar.update(len(chunk))
-    except PermissionError:
-        print_err(f"Permission denied: {device_path}")
-        return
-    except Exception as ex:
+        limit, _ = scan_limit(device_path)
+        print_info(f"Block size: {block_sz} B")
+        results, offset = [], 0
+        zeros: List[int] = []
+        with open_evidence(device_path) as f, Progress("Entropy", limit) as bar:
+            while offset < limit:
+                part = f.read(min(block_sz * 2048, limit - offset))
+                if not part:
+                    break
+                for i in range(0, len(part), block_sz):
+                    block = part[i:i + block_sz]
+                    if not any(block):
+                        zeros.append(offset + i)
+                    results.append((offset + i, _block_entropy(block)))
+                offset += len(part)
+                bar.add(len(part))
+    except (OSError, ValueError) as ex:
         print_err(f"Read error: {ex}")
         return
 
@@ -76,7 +64,6 @@ def entropy_analysis(device_path: str):
     max_ent     = max(entropies)
     min_ent     = min(entropies)
     high_ent    = [o for o, e in results if e > 7.5]
-    zero_blocks = [o for o, e in results if e == 0.0]
 
     print()
     print(hr("─", C.DIM))
@@ -85,13 +72,13 @@ def entropy_analysis(device_path: str):
     print_kv("Max entropy",        f"{max_ent:.4f}  {_entropy_label(max_ent)}")
     print_kv("Min entropy",        f"{min_ent:.4f}  {_entropy_label(min_ent)}")
     print_kv("High-entropy blocks (>7.5)", f"{len(high_ent):,}")
-    print_kv("All-zero blocks",    f"{len(zero_blocks):,}")
+    print_kv("All-zero blocks",    f"{len(zeros):,}")
     print(hr("─", C.DIM))
 
     # Visual entropy bar chart (sampled)
     print(clr("\n  [ Entropy Heatmap (sampled) ]", C.MAGENTA + C.BOLD))
     sample_count = min(60, len(results))
-    step = max(1, len(results) // sample_count)
+    step = -(-len(results) // sample_count)
     bars = ""
     for i in range(0, len(results), step):
         e = results[i][1]

@@ -9,7 +9,7 @@ from .runtime import CONFIG, audit
 
 
 def banner():
-    ver = CONFIG.get("version", "1.0")
+    ver = CONFIG["version"]
     print(clr(r"""
   ██████╗ ██████╗ ██╗███████╗██╗  ██╗
  ██╔═══██╗██╔══██╗██║██╔════╝██║ ██╔╝
@@ -39,10 +39,7 @@ def forensic_warning():
     print(clr("  Unauthorized disk access may violate local laws.", C.YELLOW))
     print(clr(border, C.RED))
     print()
-    try:
-        answer = input(clr("  Type 'ACCEPT' to confirm you understand the risk: ", C.WHITE)).strip()
-    except EOFError:
-        answer = ""
+    answer = input(clr("  Type 'ACCEPT' to confirm you understand the risk: ", C.WHITE)).strip()
     if answer != "ACCEPT":
         print_err("Risk not accepted. Exiting.")
         sys.exit(1)

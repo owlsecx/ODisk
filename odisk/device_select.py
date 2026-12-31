@@ -13,7 +13,7 @@ from .disk_enum import list_disks
 
 def pick_device(prompt: str = "Enter device / .dd / .img path") -> Optional[str]:
     list_disks(show_partitions=True)
-    target = input(clr(f"\n[?] {prompt}: ", C.WHITE)).strip()
+    target = os.path.expanduser(input(clr(f"\n[?] {prompt}: ", C.WHITE)).strip())
     if not target:
         print_warn("No path entered.")
         return None
@@ -24,8 +24,8 @@ def pick_device(prompt: str = "Enter device / .dd / .img path") -> Optional[str]
 
 
 def pick_two_devices(p1_msg="First device/image", p2_msg="Second device/image") -> Tuple[Optional[str], Optional[str]]:
-    d1 = input(clr(f"[?] {p1_msg}: ", C.WHITE)).strip()
-    d2 = input(clr(f"[?] {p2_msg}: ", C.WHITE)).strip()
+    d1 = os.path.expanduser(input(clr(f"[?] {p1_msg}: ", C.WHITE)).strip())
+    d2 = os.path.expanduser(input(clr(f"[?] {p2_msg}: ", C.WHITE)).strip())
     if not os.path.lexists(d1):
         print_err(f"Not found: {d1}")
         return None, None

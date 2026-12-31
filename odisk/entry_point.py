@@ -1,27 +1,21 @@
 from __future__ import annotations
 
-import signal
 import sys
 
-from .cli_menu import main as _run
+from .cli_menu import menu_main
 from .colour_design_system import C, clr
-from .runtime import audit_warn
+from .interrupt import single_interrupt
 
-# ─── Signal Handler ──────────────────────────────────────────
-
-
-def _sigint_handler(sig, frame):
-    print(clr("\n\n[!] Interrupted. Exiting cleanly...\n", C.YELLOW))
-    audit_warn("SIGINT received — user interrupted")
-    sys.exit(0)
-
-
-signal.signal(signal.SIGINT, _sigint_handler)
-
-
-def main() -> int:
-    return _run()
-
+def main() -> None:
+    single_interrupt()
+    try:
+        sys.exit(menu_main())
+    except EOFError:
+        print(clr("\n\n  Input closed. Nothing was done.\n", C.YELLOW))
+        sys.exit(1)
+    except KeyboardInterrupt:
+        print(clr("\n\n[!] Interrupted. Exiting cleanly...\n", C.YELLOW), file=sys.stderr)
+        sys.exit(130)
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

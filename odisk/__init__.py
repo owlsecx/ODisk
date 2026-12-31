@@ -6,10 +6,9 @@
 # ASCII/UTF-16 string extraction, file-signature carving, disk
 # cloning to .dd with a SHA-256 sidecar, sector comparison, a
 # filesystem identity card from superblocks, structured JSON/TXT
-# reports and an audit log. Standard library only (optional pyyaml /
-# tqdm). Evidence is opened read-only; clones never overwrite.
+# reports and an audit log. Standard library only. Evidence is opened read-only; clones never overwrite.
 
-__version__ = "1.0"
+__version__ = "2.0.0"
 __author__  = "khaled.s.haddad"
 __website__ = "owlsec.org"
 __license__ = "GPL-3.0"

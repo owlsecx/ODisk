@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import sys
 
 # ─── ANSI Color Palette ──────────────────────────────────────
 
@@ -25,8 +26,14 @@ class C:
     ITALIC  = "\033[3m"
 
 
+_ON = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+
 def color(text: str, *clrs: str) -> str:
-    return "".join(clrs) + str(text) + C.RESET
+    return "".join(clrs) + str(text) + C.RESET if _ON else str(text)
+
+def plain(text) -> str:
+    """Names on a disk may hold characters that change the terminal."""
+    return "".join(ch if ch.isprintable() else "?" for ch in str(text))
 
 
 def clr(text: str, *clrs: str) -> str:
@@ -35,7 +42,7 @@ def clr(text: str, *clrs: str) -> str:
 
 # ─── Terminal Utilities ──────────────────────────────────────
 def clear():
-    if os.environ.get("ODISK_NO_CLEAR"):
+    if os.environ.get("ODISK_NO_CLEAR") or not sys.stdout.isatty():
         return
     print("\033[2J\033[H", end="")
 
@@ -45,10 +52,7 @@ def pause(msg: str = "\n[↩] Press Enter to continue..."):
 
 
 def term_width() -> int:
-    try:
-        return shutil.get_terminal_size().columns
-    except:
-        return 80
+    return shutil.get_terminal_size().columns
 
 
 def hr(ch: str = "─", col: str = C.CYAN) -> str:
@@ -68,7 +72,7 @@ def print_ok(msg: str):
 
 
 def print_err(msg: str):
-    print(clr("[✘] ", C.RED + C.BOLD) + clr(msg, C.RED))
+    print(clr("[✘] ", C.RED + C.BOLD) + clr(msg, C.RED), file=sys.stderr)
 
 
 def print_warn(msg: str):

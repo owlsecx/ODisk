@@ -1,122 +1,93 @@
 from __future__ import annotations
 
+import mmap
 import os
-from datetime import datetime
+from typing import Any, Dict, List
 
-from .colour_design_system import C, clr, hr, print_err, print_info, print_kv, print_ok, print_section, print_warn
-from .optional_deps import tqdm
-from .runtime import CONFIG, _open_private, audit, ensure_runtime, open_evidence
+from .colour_design_system import C, clr, hr, print_err, print_info, print_kv, print_section, print_warn
+from .extent import LEAD, file_extent
+from .progress import Progress
+from .reports import save_reports
+from .runtime import audit, ensure_runtime, open_evidence, scan_limit
+# MODULE 8 — File Signature Scanner
 
-# ═══════════════════════════════════════════════════════════════
-# MODULE 8 — Deleted Partition Signature Scanner
-# ═══════════════════════════════════════════════════════════════
+# first bytes, name, how its structure is followed. Two or three known bytes
+# occur everywhere by chance; only what continues like such a file counts.
+SIGNATURES = (
+    (b"\x7fELF", "ELF Executable", "elf"), (b"PK\x03\x04", "ZIP Archive (also DOCX, JAR, APK)", "zip"), (b"\x1f\x8b\x08", "GZIP", "gzip"), (b"BZh", "BZIP2", "bzip2"),
+    (b"\xfd7zXZ\x00", "XZ", "xz"), (b"\x89PNG\r\n\x1a\n", "PNG Image", "png"), (b"\xff\xd8\xff", "JPEG Image", "jpeg"), (b"GIF87a", "GIF Image", "gif"), (b"GIF89a", "GIF Image", "gif"),
+    (b"%PDF-", "PDF Document", "pdf"), (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "MS OLE2 (doc/xls/ppt)", "ole"), (b"RIFF", "RIFF (WAV/AVI/WebP)", "riff"), (b"fLaC", "FLAC Audio", "flac"),
+    (b"ID3", "MP3 (ID3 tag)", "mp3"), (b"OggS", "OGG Audio", "ogg"), (b"SQLite format 3\x00", "SQLite Database", "sqlite"), (b"Rar!\x1a\x07", "RAR Archive", "rar"),
+    (b"7z\xbc\xaf\x27\x1c", "7-Zip Archive", "7z"), (b"\xce\xfa\xed\xfe", "Mach-O (macOS Binary)", "macho"), (b"\xcf\xfa\xed\xfe", "Mach-O 64-bit", "macho"),
+    (b"MZ", "PE/DOS Executable (Windows)", "pe"), (b"ustar", "TAR Archive", "tar"), (b"regf", "Windows Registry Hive", "hive"), (b"#!/", "Script (shebang)", "text"),
+    (b"<html", "HTML Document", "html"), (b"<HTML", "HTML Document", "html"), (b"-----BEGIN ", "PEM Key or Certificate", "pem"),
+)
 
-SIGNATURES = {
-    b"\x7fELF"              : "ELF Executable",
-    b"\x55\xaa"             : "MBR Boot Signature",
-    b"EFI PART"             : "GPT Header",
-    b"\xeb\x52\x90NTFS"    : "NTFS VBR",
-    b"\xeb\x58\x90MSDOS5.0": "FAT32 VBR",
-    b"PK\x03\x04"           : "ZIP Archive",
-    b"PK\x05\x06"           : "ZIP End of Central Dir",
-    b"\x1f\x8b"             : "GZIP",
-    b"BZh"                  : "BZIP2",
-    b"\xfd7zXZ\x00"         : "XZ",
-    b"\x89PNG\r\n\x1a\n"   : "PNG Image",
-    b"\xff\xd8\xff"         : "JPEG Image",
-    b"GIF87a"               : "GIF87 Image",
-    b"GIF89a"               : "GIF89 Image",
-    b"%PDF-"                : "PDF Document",
-    b"\xd0\xcf\x11\xe0"    : "MS OLE2 (doc/xls/ppt)",
-    b"RIFF"                 : "RIFF (WAV/AVI)",
-    b"fLaC"                 : "FLAC Audio",
-    b"ID3"                  : "MP3 (ID3 tag)",
-    b"OggS"                 : "OGG Audio",
-    b"\x00\x00\x01\xba"    : "MPEG Video",
-    b"LUKS\xba\xbe"        : "LUKS Encrypted",
-    b"SQLite format"        : "SQLite Database",
-    b"\x52\x61\x72\x21"    : "RAR Archive",
-    b"7z\xbc\xaf\x27\x1c" : "7-Zip Archive",
-    b"\x04\x22\x4d\x18"   : "LZ4 Compressed",
-    b"\xce\xfa\xed\xfe"   : "Mach-O (macOS Binary) LE",
-    b"\xcf\xfa\xed\xfe"   : "Mach-O 64-bit LE",
-    b"MZ"                   : "PE/DOS Executable (Windows)",
-    b"#!/"                  : "Script (shebang)",
-    b"<?php"                : "PHP Script",
-    b"<html"                : "HTML Document",
-    b"<HTML"                : "HTML Document",
-}
+# structures of a disk: they lie at the start of a sector
+SECTOR_SIGNATURES = (
+    (0, b"EFI PART", "GPT Header"), (0, b"LUKS\xba\xbe", "LUKS Encrypted"), (3, b"NTFS    ", "NTFS Boot Sector"), (3, b"EXFAT   ", "exFAT Boot Sector"), (0x52, b"FAT32   ", "FAT32 Boot Sector"),
+    (0x36, b"FAT16   ", "FAT16 Boot Sector"), (0, b"XFSB", "XFS Superblock"), (0x200, b"LABELONE", "LVM Physical Volume"),
+)
 
+def find_signatures(data: Any, limit: int) -> List[Dict[str, Any]]:
+    """Files and disk structures that start before limit."""
+    found: List[Dict[str, Any]] = []
+    with Progress("Signatures", limit * (len(SIGNATURES) + len(SECTOR_SIGNATURES))) as bar:
+        for magic, name, kind in SIGNATURES:
+            pos = 0
+            while True:
+                at = data.find(magic, pos, limit)
+                if at < 0:
+                    break
+                start = at - LEAD.get(kind, 0)
+                pos   = at + 1
+                size  = file_extent(data, start, kind)
+                if size:
+                    found.append({"offset": start, "type": name, "size": size[0], "complete": size[1]})
+            bar.add(limit)
+        for shift, magic, name in SECTOR_SIGNATURES:
+            pos = 0
+            while True:
+                at = data.find(magic, pos, limit)
+                if at < 0:
+                    break
+                pos = at + 1
+                if at >= shift and (at - shift) % 512 == 0:
+                    found.append({"offset": at - shift, "type": name, "size": None, "complete": True})
+            bar.add(limit)
+    return sorted(found, key=lambda x: (x["offset"], x["type"]))
 
 def scan_signatures(device_path: str):
     ensure_runtime()
     print_section(f"File Signature Scanner — {os.path.basename(device_path)}")
-    max_mb    = CONFIG.get("max_scan_mb", 256)
-    max_bytes = max_mb * 1024 * 1024
-    block_sz  = 4 * 1024 * 1024
-    overlap   = 32  # byte overlap between blocks to catch boundary hits
-
-    print_info(f"Scanning up to {max_mb} MB for {len(SIGNATURES)} known file signatures")
-    all_sigs = list(SIGNATURES.items())
-    findings = []
-
     try:
-        with open_evidence(device_path) as f:
-            buf    = b""
-            offset = 0
-            with tqdm(total=max_bytes, unit="B", unit_scale=True,
-                      desc=clr("  Scanning", C.CYAN), bar_format="{l_bar}{bar:40}{r_bar}") as pbar:
-                while offset < max_bytes:
-                    chunk = f.read(block_sz)
-                    if not chunk:
-                        break
-                    buf = buf[-overlap:] + chunk
-                    buf_offset = offset - min(offset, overlap)
-                    for sig, name in all_sigs:
-                        pos = 0
-                        while True:
-                            idx = buf.find(sig, pos)
-                            if idx == -1:
-                                break
-                            abs_pos = buf_offset + idx
-                            if not any(abs_pos == x[0] and name == x[1] for x in findings):
-                                findings.append((abs_pos, name, sig.hex()))
-                            pos = idx + 1
-                    offset += len(chunk)
-                    pbar.update(len(chunk))
-    except PermissionError:
-        print_err(f"Permission denied: {device_path}")
+        limit, size = scan_limit(device_path)
+        if not size:
+            print_warn("The file is empty.")
+            return
+        print_info(f"Looking for {len(SIGNATURES) + len(SECTOR_SIGNATURES)} kinds of files and disk structures")
+        with open_evidence(device_path) as f, mmap.mmap(f.fileno(), size, access=mmap.ACCESS_READ) as data:
+            findings = find_signatures(data, limit)
+    except KeyboardInterrupt:
+        print_warn("\nScan cancelled by operator.")
         return
-    except Exception as e:
+    except (OSError, ValueError) as e:
         print_err(f"Scan error: {e}")
         return
 
-    findings.sort(key=lambda x: x[0])
     print()
-    print_kv("Total signatures found", str(len(findings)))
-
+    print_kv("Found", str(len(findings)))
     if not findings:
-        print_warn("No recognizable file signatures found in scanned region.")
+        print_warn("No known file in the scanned part.")
         return
-
     print(hr("─", C.DIM))
-    for abs_pos, name, sig_hex in findings[:200]:
-        print(f"  {clr(f'0x{abs_pos:012x}', C.MAGENTA)}  {clr(sig_hex.ljust(20), C.DIM)}  {clr(name, C.CYAN)}")
+    for x in findings[:200]:
+        size_text = "" if x["size"] is None else f"{x['size']:,} bytes" + ("" if x["complete"] else ", cut or damaged")
+        print(f"  {clr('0x%012x' % x['offset'], C.MAGENTA)}  {clr(x['type'].ljust(36), C.CYAN)}  {clr(size_text, C.DIM)}")
     if len(findings) > 200:
-        print_info(f"... and {len(findings) - 200} more (save to file to see all)")
+        print_info(f"... and {len(findings) - 200} more (the report has all)")
     print(hr("─", C.DIM))
-
-    ans = input(clr("\n[?] Save results to file? (y/N): ", C.YELLOW)).strip().lower()
-    if ans in ("y", "yes"):
-        ts    = datetime.now().strftime("%Y%m%d_%H%M%S")
-        fname = f"sigscan_{os.path.basename(device_path)}_{ts}.txt"
-        fpath = os.path.join(CONFIG["report_dir"], fname)
-        try:
-            with _open_private(fpath) as f:
-                f.write(f"# ODisk Signature Scan\n# Device: {device_path}\n# Date: {datetime.now()}\n\n")
-                for abs_pos, name, sig_hex in findings:
-                    f.write(f"0x{abs_pos:012x}  {sig_hex:<20}  {name}\n")
-            print_ok(f"Saved → {fpath}")
-            audit(f"Signature scan saved → {fpath} ({len(findings)} hits)")
-        except Exception as e:
-            print_err(f"Save failed: {e}")
+    audit(f"Signature scan on {device_path}: {len(findings)} found")
+    if input(clr("\n[?] Save results to file? (y/N): ", C.YELLOW)).strip().lower() in ("y", "yes"):
+        save_reports("sigscan", device_path, {"scanned_bytes": limit, "size_bytes": size, "findings": findings},
+                     f"Scanned: {limit} of {size} bytes\n" + "".join(f"0x{x['offset']:012x}  {x['type']:<36}  {'' if x['size'] is None else x['size']}{'' if x['complete'] else '  cut or damaged'}\n" for x in findings))

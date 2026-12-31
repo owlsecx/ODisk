@@ -5,7 +5,7 @@ from datetime import datetime
 
 from .colour_design_system import C, clr, print_err, print_info, print_ok, print_section, print_warn
 from .partition_analysis import basic_partition_analysis
-from .runtime import CONFIG, _open_private, audit, audit_err, ensure_runtime, open_evidence
+from .runtime import CONFIG, _open_private, audit, audit_err, ensure_runtime, free_base, open_evidence
 
 # ═══════════════════════════════════════════════════════════════
 # MODULE 2 — Hex Viewer
@@ -55,12 +55,12 @@ def hex_dump_sector(device_path: str):
             return
         print_info(f"Displaying {len(raw)} bytes @ offset 0x00000000")
         hex_dump(raw, 0)
-        basic_partition_analysis(raw, device_path)
+        basic_partition_analysis(raw)
         _save_hex_dump_prompt(raw, device_path, 0)
         audit(f"Hex dump (standard) on {device_path} — {len(raw)} bytes")
     except PermissionError:
         print_err(f"Permission denied: {device_path}")
-    except Exception as e:
+    except (OSError, ValueError) as e:
         print_err(f"Hex dump error: {e}")
         audit_err(f"Hex dump error on {device_path}: {e}")
 
@@ -73,8 +73,8 @@ def read_custom_sector(device_path: str):
         offset_raw = input(clr("[?] Offset in bytes (hex 0x.. or decimal): ", C.WHITE)).strip()
         size_raw   = input(clr("[?] Size in bytes   (default 512): ", C.WHITE)).strip() or "512"
 
-        offset = int(offset_raw, 0) if offset_raw.startswith("0x") else int(offset_raw)
-        size   = int(size_raw, 0) if size_raw.startswith("0x") else int(size_raw)
+        offset = int(offset_raw or "0", 0)
+        size   = int(size_raw, 0)
 
         if offset < 0 or size < 0:
             print_err("Offset and size must be zero or positive")
@@ -93,15 +93,15 @@ def read_custom_sector(device_path: str):
 
         print_info(f"Read {len(raw)} bytes @ offset 0x{offset:08x} ({offset})")
         hex_dump(raw, offset)
-        basic_partition_analysis(raw, device_path)
+        basic_partition_analysis(raw, offset)
         _save_hex_dump_prompt(raw, device_path, offset)
         audit(f"Custom read on {device_path} — offset={offset}, size={size}, got={len(raw)}")
 
-    except ValueError:
-        print_err("Invalid offset or size — use decimal or 0x-prefixed hex")
+    except ValueError as e:
+        print_err(f"{e}" if "neither" in str(e) else "Invalid offset or size — use decimal or 0x-prefixed hex")
     except PermissionError:
         print_err(f"Permission denied: {device_path}")
-    except Exception as e:
+    except (OSError, ValueError) as e:
         print_err(f"Read error: {e}")
         audit_err(f"Custom read error on {device_path}: {e}")
 
@@ -110,10 +110,7 @@ def _save_hex_dump_prompt(data: bytes, device_path: str, offset: int):
     ans = input(clr("\n[?] Save hex dump to file? (y/N): ", C.YELLOW)).strip().lower()
     if ans not in ("y", "yes"):
         return
-    ts       = datetime.now().strftime("%Y%m%d_%H%M%S")
-    basename = os.path.basename(device_path).replace("/", "_")
-    fname    = f"hexdump_{basename}_off{offset}_{ts}.txt"
-    fpath    = os.path.join(CONFIG["dump_dir"], fname)
+    fpath = free_base(CONFIG["dump_dir"], f"hexdump_{os.path.basename(device_path)}_off{offset}") + ".txt"
     try:
         with _open_private(fpath) as f:
             f.write(f"# ODisk Hex Dump\n# Device : {device_path}\n# Offset : {offset} (0x{offset:x})\n")
@@ -127,6 +124,6 @@ def _save_hex_dump_prompt(data: bytes, device_path: str, offset: int):
                 f.write(f"{offset + i:08x}  {hx:<48}  {asc}\n")
         print_ok(f"Saved → {fpath}")
         audit(f"Hex dump saved → {fpath}")
-    except Exception as e:
+    except (OSError, ValueError) as e:
         print_err(f"Save failed: {e}")
         audit_err(f"Hex dump save failed: {e}")

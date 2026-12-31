@@ -4,17 +4,17 @@
 MBR/GPT · forensic hashing · hex · entropy · strings · signature carving · cloning · filesystem identity</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Platform-Linux-0a0a0a?style=flat-square&labelColor=b30000" alt="Platform Linux"/>
-  <img src="https://img.shields.io/badge/Category-OForensics-0a0a0a?style=flat-square&labelColor=b30000" alt="Category OForensics"/>
-  <img src="https://img.shields.io/badge/License-GPL--3.0--only-0a0a0a?style=flat-square&labelColor=b30000" alt="License GPL-3.0-only"/>
-  <img src="https://img.shields.io/badge/Python-3.8%2B-0a0a0a?style=flat-square&labelColor=b30000" alt="Python 3.8+"/>
-  <img src="https://img.shields.io/badge/Deps-stdlib%20(optional%20tqdm)-0a0a0a?style=flat-square&labelColor=b30000" alt="Deps stdlib (optional tqdm)"/>
-  <img src="https://img.shields.io/badge/OwlSec-Toolkit-0a0a0a?style=flat-square&labelColor=b30000" alt="OwlSec Toolkit"/>
-  <img src="https://img.shields.io/badge/Version-1.0-0a0a0a?style=flat-square&labelColor=b30000" alt="Version 1.0"/>
+  <img src="https://img.shields.io/badge/Platform-Linux-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Category-OForensics-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/License-GPL--3.0--only-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Python-3.8%2B-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Deps-stdlib%20only-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/OwlSec-Toolkit-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Version-2.0.0-0a0a0a?style=flat-square&labelColor=b30000"/>
 </p>
 
 <p align="center">
-  <a href="https://github.com/owlsecx/ODisk/releases/tag/v1.0"><b>⬇️ Download v1.0</b></a> ·
+  <a href="https://github.com/owlsecx/ODisk/releases/tag/v2.0.0"><b>⬇️ Download v2.0.0</b></a> ·
   <a href="https://owlsec.org"><b>owlsec.org</b></a>
 </p>
 
@@ -56,12 +56,12 @@ can attach to a case. That's ODisk.
 - **MBR / GPT deep analysis** — partition types, GUIDs, header & array CRC32 checks
 - **Forensic hashing** — MD5 / SHA1 / SHA256 / SHA512 / BLAKE2 with progress + report, and cross-device comparison
 - **Hex sector viewer** (colourised) and **custom offset/size reads** (`.dd` / `.img`)
-- **Disk cloning** to a `.dd` image with a SHA-256 sidecar (never overwrites)
+- **Disk cloning** to a `.dd` image with a SHA-256 sidecar (never overwrites). A bad sector costs only itself: it becomes zeros and is named; a copy that did not finish is marked `.incomplete`
 - **Entropy analysis** per block with a heatmap (spots crypto/compression)
-- **String extraction** (ASCII + UTF-16) and **file-signature carving** (30+ magics)
+- **String extraction** (ASCII + UTF-16) and **file-signature scan** (35 kinds; only what continues like such a file counts, with its size)
 - **Sector-by-sector comparison** of two devices/images
 - **Filesystem identity card** from superblocks (ext2/3/4, NTFS, exFAT, FAT, btrfs, XFS, APFS, LUKS, swap) — no mount
-- **Reports** (JSON + TXT), an **audit log**, YAML config, and private 0600 output files
+- **Reports** (TXT + JSON + self-contained HTML page), an **audit log**, YAML config, and private 0600 output files, all in `~/.local/share/odisk` (`ODISK_HOME` for another place)
 
 ---
 
@@ -69,14 +69,14 @@ can attach to a case. That's ODisk.
 
 - **Linux**
 - Prebuilt binary: no Python needed
-- From source: Python 3.8+ (standard library only; optional [tqdm](https://pypi.org/project/tqdm/) for progress bars)
+- From source: Python 3.8+ (standard library only)
 
 ---
 
 ## 📥 Install / Download
 
 **Prebuilt Linux x86-64 binary** — download `ODisk` from the
-[v1.0 release](https://github.com/owlsecx/ODisk/releases/tag/v1.0):
+[v1.0 release](https://github.com/owlsecx/ODisk/releases/tag/v2.0.0):
 
 ```bash
 chmod +x ODisk
@@ -130,12 +130,16 @@ odisk/device_select.py
 odisk/disk_enum.py
 odisk/entropy.py
 odisk/entry_point.py
+odisk/extent.py
 odisk/filesystem_id.py
 odisk/hashing.py
 odisk/hex_viewer.py
-odisk/optional_deps.py
+odisk/htmlkit.py
+odisk/interrupt.py
 odisk/partition_analysis.py
+odisk/progress.py
 odisk/report_gen.py
+odisk/reports.py
 odisk/runtime.py
 odisk/sector_compare.py
 odisk/signature_scan.py
@@ -147,7 +151,7 @@ odisk/strings_extract.py
 ## 🔍 Transparency
 
 ODisk is fully open source: the complete code is in this repository, so you can read
-exactly what it does. **No telemetry, no analytics, no licence check-in.** The core uses only the Python standard library; tqdm is optional. The prebuilt binary bundles tqdm.
+exactly what it does. **No telemetry, no analytics, no licence check-in.** It uses only the Python standard library.
 Verify it yourself — read the source.
 
 Release signing, GPL compliance and vulnerability reporting:

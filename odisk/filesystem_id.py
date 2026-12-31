@@ -1,16 +1,15 @@
 from __future__ import annotations
 
-import json
 import os
 import struct
 import uuid
-from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from .colour_design_system import C, clr, print_err, print_kv, print_ok, print_section, print_warn
+from .colour_design_system import C, clr, plain, print_err, print_kv, print_section, print_warn
 from .disk_enum import _human_size
-from .partition_analysis import partition_record
-from .runtime import CONFIG, _open_private, audit, ensure_runtime, is_raw_device, open_evidence
+from .partition_analysis import EXTENDED, partition_record
+from .reports import save_reports
+from .runtime import ensure_runtime, evidence_size, open_evidence
 
 # ═══════════════════════════════════════════════════════════════
 # MODULE 12 — Filesystem identity (read-only, no mount)
@@ -20,8 +19,6 @@ _FS_WINDOW = 0x11000
 _BTRFS_SUPER = 0x10000
 # Packed linux btrfs_super_block: dev_item starts at 201 and is 98 bytes.
 _BTRFS_LABEL = 299
-_FAT_BOOT = {"NTFS", "exFAT", "FAT32", "FAT16", "FAT12", "FAT"}
-_EXTENDED = {0x05, 0x0F, 0x85}
 
 
 def _u16(buf: bytes, off: int) -> int:
@@ -76,7 +73,7 @@ def _identify_volume(blob: bytes, abs_off: int) -> Optional[Dict[str, Any]]:
             uuid=str(uuid.UUID(bytes=blob[32:48])), label=_cstr(blob[108:120]),
         )
 
-    if len(blob) >= 1024 + 0x88 and _u16(blob, 1024 + 0x38) == 0xEF53:
+    if len(blob) >= 1024 + 0x154 and _u16(blob, 1024 + 0x38) == 0xEF53:
         sb = 1024
         incompat = _u32(blob, sb + 0x60)
         compat = _u32(blob, sb + 0x5C)
@@ -93,7 +90,7 @@ def _identify_volume(blob: bytes, abs_off: int) -> Optional[Dict[str, Any]]:
             kind, label=_cstr(blob[sb + 0x78:sb + 0x88]),
             uuid=str(uuid.UUID(bytes=blob[sb + 0x68:sb + 0x78])),
             block_size=(1024 << log_b) if log_b < 16 else None,
-            blocks=_u32(blob, sb + 4), inodes=_u32(blob, sb), state=state,
+            blocks=_u32(blob, sb + 4) + ((_u32(blob, sb + 0x150) << 32) if incompat & 0x80 else 0), inodes=_u32(blob, sb), state=state,
         )
 
     if len(blob) >= 0x50 and blob[3:11] == b"NTFS    ":
@@ -158,7 +155,8 @@ def _probe_volume(path: str, byte_off: int, volumes: List[Dict[str, Any]], size:
         with open_evidence(path) as f:
             f.seek(byte_off)
             blob = f.read(_FS_WINDOW)
-    except Exception:
+    except OSError as e:
+        print_warn(f"not readable at {byte_off}: {e}")
         return
     found = _identify_volume(blob, byte_off)
     if found:
@@ -173,22 +171,12 @@ def filesystem_card(path: str, offset: int = 0, save: bool = True) -> bool:
         print_err("Offset must be zero or positive")
         return False
     try:
-        size: Optional[int] = os.path.getsize(path)
-    except OSError:
-        size = None
-    writable = False
-    try:
-        writable = bool(os.access(path, os.W_OK) and not is_raw_device(path))
-    except OSError:
-        writable = False
-    try:
+        size: Optional[int] = evidence_size(path)
+        writable = os.access(path, os.W_OK)
         with open_evidence(path) as f:
             f.seek(offset)
             window = f.read(_FS_WINDOW)
-    except (PermissionError, FileNotFoundError, IsADirectoryError) as e:
-        print_err(str(e))
-        return False
-    except Exception as e:
+    except (OSError, ValueError) as e:
         print_err(f"Read error: {e}")
         return False
     if not window:
@@ -201,24 +189,19 @@ def filesystem_card(path: str, offset: int = 0, save: bool = True) -> bool:
         volumes.append(vol0)
     partitions: List[Dict[str, Any]] = []
     gpt = None
-    if offset == 0 and not (vol0 and vol0["kind"] in _FAT_BOOT):
+    notes: List[str] = []
+    if offset == 0:
         try:
             rec = partition_record(path)
-        except (PermissionError, FileNotFoundError, IsADirectoryError) as e:
-            print_err(str(e))
-            return False
-        except Exception as e:
+        except (OSError, ValueError) as e:
             print_err(f"Partition read failed: {e}")
             return False
-        partitions = list(rec.get("mbr_partitions") or [])
-        gpt = rec.get("gpt")
+        partitions, gpt, notes = rec["mbr_partitions"], rec["gpt"], rec["notes"]
         for part in partitions:
-            if part["type"] in _EXTENDED or part["type"] == 0xEE or part["lba_start"] == 0:
-                continue
-            _probe_volume(path, part["byte_offset"], volumes, size)
-        if gpt:
-            for part in gpt.get("partitions") or []:
-                _probe_volume(path, int(part["start"]) * 512, volumes, size)
+            if part["type"] not in EXTENDED and part["type"] != 0xEE and part["lba_start"]:
+                _probe_volume(path, part["byte_offset"], volumes, size)
+        for part in (gpt or {}).get("partitions", []):
+            _probe_volume(path, part["start"] * rec["sector_size"], volumes, size)
 
     print_kv("Path", path)
     print_kv("Size", _human_size(size) if size is not None else "unknown")
@@ -232,8 +215,10 @@ def filesystem_card(path: str, offset: int = 0, save: bool = True) -> bool:
             note = ""
             if part["type"] == 0xEE:
                 note = " protective"
-            elif part["type"] in _EXTENDED:
-                note = " extended; logical volumes are not walked"
+            elif part["type"] in EXTENDED:
+                note = " extended"
+            elif part["logical"]:
+                note = " logical"
             print_kv(
                 f"  #{part['index']}",
                 f"0x{part['type']:02X} {part['type_name']} LBA {part['lba_start']}{note}",
@@ -243,7 +228,9 @@ def filesystem_card(path: str, offset: int = 0, save: bool = True) -> bool:
         print_kv("  Disk GUID", str(gpt.get("disk_guid")))
         print_kv("  Header CRC", "VALID" if gpt.get("header_crc_ok") else "MISMATCH")
         for part in gpt.get("partitions") or []:
-            print_kv(f"  #{part['index']} {part['name']}", f"{part['type_name']} LBA {part['start']}")
+            print_kv(f"  #{part['index']} {plain(part['name'])}", f"{part['type_name']} LBA {part['start']}")
+    for note in notes:
+        print_warn(note)
     if not volumes:
         print_warn("No filesystem identity at the known superblock offsets.")
     for vol in volumes:
@@ -251,55 +238,24 @@ def filesystem_card(path: str, offset: int = 0, save: bool = True) -> bool:
         for key, val in vol.items():
             if key in ("kind", "offset") or val in ("", None):
                 continue
-            print_kv(f"  {key}", str(val))
+            print_kv(f"  {key}", plain(val))
 
     card = {
-        "tool": "ODisk v1.0",
-        "path": path,
         "size": size,
         "writable": writable,
         "offset": offset,
         "mbr_partitions": partitions,
         "gpt": gpt,
         "volumes": volumes,
+        "notes": notes,
     }
-    if save:
-        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-        base = os.path.basename(path).replace("/", "_")
-        txt_path = os.path.join(CONFIG["report_dir"], f"fsid_{base}_{ts}.txt")
-        json_path = os.path.join(CONFIG["report_dir"], f"fsid_{base}_{ts}.json")
-        lines = [
-            "ODisk filesystem identity card",
-            "Read-only. The source was not mounted and was not written.",
-            f"Path: {path}",
-            f"Size: {size}",
-            f"Writable: {writable}",
-            f"Offset: {offset}",
-        ]
-        for part in partitions:
-            lines.append(
-                f"MBR {part['index']}: 0x{part['type']:02X} {part['type_name']} "
-                f"lba={part['lba_start']} boot={part['bootable']}"
-            )
-        if gpt:
-            lines.append(f"GPT guid: {gpt.get('disk_guid')} header_crc={gpt.get('header_crc_ok')}")
-            for part in gpt.get("partitions") or []:
-                lines.append(
-                    f"GPT {part['index']}: {part['name']} {part['type_name']} lba={part['start']}"
-                )
-        for vol in volumes:
-            fields = ", ".join(f"{k}={v}" for k, v in vol.items())
-            lines.append(f"VOLUME {fields}")
-        if not volumes:
-            lines.append("VOLUME none")
-        try:
-            with _open_private(txt_path) as f:
-                f.write("\n".join(lines) + "\n")
-            with _open_private(json_path) as f:
-                json.dump(card, f, indent=2, ensure_ascii=False)
-            print_ok(f"Identity card → {txt_path}")
-            audit(f"Filesystem identity card for {path} → {txt_path}")
-        except Exception as e:
-            print_err(f"Could not save the identity card: {e}")
-            return False
-    return True
+    if not save:
+        return True
+    lines = ["Read-only. The source was not mounted and was not written.", f"Size: {size}", f"Writable: {writable}", f"Offset: {offset}"]
+    lines += [f"MBR {p['index']}: 0x{p['type']:02X} {p['type_name']} lba={p['lba_start']} boot={p['bootable']}" for p in partitions]
+    if gpt:
+        lines.append(f"GPT guid: {gpt['disk_guid']} header_crc={gpt['header_crc_ok']}")
+        lines += [f"GPT {p['index']}: {p['name']} {p['type_name']} lba={p['start']}" for p in gpt["partitions"]]
+    lines += [f"VOLUME {', '.join(f'{k}={v}' for k, v in vol.items())}" for vol in volumes] or ["VOLUME none"]
+    lines += [f"NOTE: {n}" for n in notes]
+    return save_reports("fsid", path, card, "\n".join(lines) + "\n")

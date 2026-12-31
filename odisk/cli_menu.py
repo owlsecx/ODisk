@@ -18,7 +18,7 @@ from .hex_viewer import hex_dump_sector, read_custom_sector
 from .partition_analysis import deep_partition_analysis
 from .report_gen import generate_report
 from .runtime import (
-    CONFIG, audit, audit_crit, audit_warn, check_root, config_path,
+    CONFIG, VERSION, audit, audit_crit, audit_warn, check_root, config_path,
     ensure_runtime, reset_runtime,
 )
 from .sector_compare import sector_compare
@@ -39,9 +39,9 @@ MENU = [
     ("7",  "Disk Cloning (.dd)",            "Forensic image + SHA256 sidecar",None),
     ("8",  "Entropy Analysis",              "Detect crypto/compression zones",None),
     ("9",  "String Extraction",             "ASCII + UTF-16 string carving",  None),
-    ("10", "File Signature Scanner",        "Find deleted file headers",      None),
+    ("10", "File Signature Scanner",        "Find files by their structure",  None),
     ("11", "Sector Comparison",             "Diff two disks/images sector-by-sector", None),
-    ("12", "Forensic Report",              "Full JSON + TXT metadata report", None),
+    ("12", "Forensic Report",              "Metadata, partitions, SHA-256: TXT + JSON + HTML", None),
     ("13", "View Audit Log",               "Show recent operation log",       None),
     ("14", "Reload Config",                "Re-read the config file",        None),
     ("15", "Filesystem Identity",          "Superblock card, no mount",      None),
@@ -71,18 +71,15 @@ def _parse_offset(text: str) -> Optional[int]:
     return value
 
 
-def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="ODisk — Forensic Disk Toolkit v1.0")
-    parser.add_argument("--version", action="store_true", help="Print ODisk v1.0 and exit")
+def menu_main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(prog="ODisk", description=f"ODisk — Forensic Disk Toolkit {VERSION}",
+                                     epilog="Exit code: 0 done, 1 not readable or not accepted, 2 wrong option.")
+    parser.add_argument("--version", action="version", version=f"ODisk {VERSION}")
     parser.add_argument("--accept", action="store_true", help="Confirm the forensic warning")
     parser.add_argument("--no-root-check", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--fsid", metavar="PATH", help="Filesystem identity card, without mounting")
+    parser.add_argument("--fsid", metavar="PATH", help="Filesystem identity card, without mounting; saved as TXT, JSON and HTML")
     parser.add_argument("--offset", default="0", help="Byte offset for --fsid (decimal or 0x)")
     args = parser.parse_args(argv)
-
-    if args.version:
-        print("ODisk v1.0")
-        return 0
 
     if args.fsid is not None:
         if not args.accept:
@@ -208,12 +205,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     except KeyboardInterrupt:
         print(clr("\n\n[!] Session terminated by operator.\n", C.YELLOW))
         audit_warn("Session terminated via keyboard interrupt")
-        return 0
+        return 130
     except EOFError:
         print(clr("\n\n  Exiting ODisk Forensic Suite...\n", C.MAGENTA + C.BOLD))
         audit("ODisk session ended (input closed)")
         return 0
-    except Exception as e:
+    except (OSError, ValueError) as e:
         print_err(f"Critical error: {e}")
         audit_crit(f"Unhandled exception: {e}")
         return 1
