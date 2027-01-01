@@ -76,7 +76,7 @@ can attach to a case. That's ODisk.
 ## 📥 Install / Download
 
 **Prebuilt Linux x86-64 binary** — download `ODisk` from the
-[v1.0 release](https://github.com/owlsecx/ODisk/releases/tag/v2.0.0):
+[v2.0.0 release](https://github.com/owlsecx/ODisk/releases/tag/v2.0.0):
 
 ```bash
 chmod +x ODisk
